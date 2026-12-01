@@ -16,6 +16,13 @@ const flavors = [
   'Lentil (Vegan)'
 ];
 
+const escapeHtml = value => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
 export const handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return reply(405, { error: 'Method not allowed' });
@@ -94,7 +101,6 @@ export const handler = async (event) => {
 
     if (!r.ok) {
       console.error('Database error:', r.status);
-
       return reply(503, {
         error: 'Could not save your order. Please retry.'
       });
@@ -109,7 +115,6 @@ export const handler = async (event) => {
     }
 
     const number = 'ST-' + String(data.id).padStart(4, '0');
-
     const totalQty = q.reduce((a, b) => a + b, 0);
     const total = (totalQty * 3.5).toFixed(2);
 
@@ -134,7 +139,7 @@ export const handler = async (event) => {
       FROM_EMAIL &&
       data.created
     ) {
-      const sendEmail = async (to, subject, text, label) => {
+      const sendEmail = async (to, subject, text, label, html) => {
         try {
           const response = await fetch(
             'https://api.resend.com/emails',
@@ -149,7 +154,8 @@ export const handler = async (event) => {
                 to: [to],
                 reply_to: ORDER_EMAIL,
                 subject,
-                text
+                text,
+                ...(html ? { html } : {})
               })
             }
           );
@@ -199,17 +205,14 @@ Manage orders:
 https://supabase.com/dashboard/project/lphamdhyulsgzedbeqae/editor
 `;
 
-      // EMAIL TO CUSTOMER
+      // CUSTOMER EMAIL — PLAIN TEXT
 
       const customerMessage = `
 SAN TELMO FOODS
-HOLIDAY BATCH 2026
 
 Thank you for your order, ${p.name}!
 
-Your order number is ${number}.
-
-ORDER SUMMARY
+Order number: ${number}
 
 ${orderDetails}
 
@@ -220,17 +223,14 @@ Method: ${method}
 Requested date: ${p.date || 'To be arranged'}
 ${p.method === 'delivery' ? `Delivery address: ${p.address}` : ''}
 
-STATUS: PENDING CONFIRMATION
+Your order is pending confirmation.
 
-We have received your order request and will contact you to confirm availability, pickup or delivery arrangements, and payment details.
+We'll be in touch to confirm availability,
+pickup or delivery, and payment details.
 
 No upfront payment is required.
 
-Thank you for supporting our small local business!
-
 Stock your freezer. Bake whenever.
-
-SAN TELMO FOODS
 
 Instagram: @santelmofoods
 Email: ${ORDER_EMAIL}
@@ -239,6 +239,193 @@ Phone: (347) 603-2838
 https://santelmofoods.shop
 
 BUENOS AIRES — NEW YORK
+`;
+
+      // CUSTOMER EMAIL — HTML DESIGN
+
+      const orderRows = flavors
+        .map((flavor, i) => q[i] > 0 ? `
+          <tr>
+            <td style="padding:14px 0;border-bottom:1px solid #ddd;">
+              ${escapeHtml(flavor)}
+            </td>
+            <td align="center" style="padding:14px 8px;border-bottom:1px solid #ddd;">
+              ${q[i]}
+            </td>
+            <td align="right" style="padding:14px 0;border-bottom:1px solid #ddd;">
+              $${(q[i] * 3.5).toFixed(2)}
+            </td>
+          </tr>
+        ` : '')
+        .join('');
+
+      const customerHtml = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>San Telmo Foods</title>
+</head>
+
+<body style="margin:0;padding:0;background-color:#eeeeec;color:#111111;font-family:Arial,Helvetica,sans-serif;">
+
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td align="center" style="padding:24px 12px;">
+
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background:#ffffff;">
+
+<tr>
+<td align="center" style="padding:35px 25px 20px;background-color:#ffffff;">
+
+<img
+src="https://san-telmo-foods.netlify.app/santelmologo.png"
+alt="SAN TELMO FOODS"
+width="360"
+style="display:block;width:100%;max-width:360px;height:auto;margin:0 auto;"
+>
+
+<p style="font-size:10px;letter-spacing:3px;margin:18px 0 0;">
+HOLIDAY BATCH 2026
+</p>
+
+</td>
+</tr>
+
+<tr>
+<td align="center" bgcolor="#111111" style="background-color:#111111;color:#ffffff;padding:13px;font-size:13px;font-weight:bold;letter-spacing:3px;">
+ORDER RECEIVED
+</td>
+</tr>
+
+<tr>
+<td style="padding:32px 28px;">
+
+<h1 style="font-family:Georgia,serif;font-size:36px;font-weight:normal;line-height:1.15;margin:0 0 20px;text-align:center;">
+Thank you<br>for your order.
+</h1>
+
+<p style="font-size:15px;line-height:1.7;">
+Hi ${escapeHtml(p.name)},
+</p>
+
+<p style="font-size:15px;line-height:1.7;">
+A little taste of Buenos Aires is coming your way.
+We've received your order and will be in touch shortly
+to confirm the details.
+</p>
+
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:28px;border-top:2px solid #111111;border-bottom:1px solid #111111;">
+<tr>
+<td style="padding:14px 0;font-weight:bold;font-size:12px;letter-spacing:1px;">
+ORDER NUMBER
+</td>
+<td align="right" style="font-size:16px;font-weight:bold;">
+${escapeHtml(number)}
+</td>
+</tr>
+</table>
+
+<table width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;margin-top:20px;">
+<thead>
+<tr style="font-size:10px;letter-spacing:1px;">
+<th align="left" style="padding-bottom:12px;">FLAVOR</th>
+<th align="center" style="padding-bottom:12px;">QTY</th>
+<th align="right" style="padding-bottom:12px;">PRICE</th>
+</tr>
+</thead>
+<tbody>
+${orderRows}
+</tbody>
+</table>
+
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+<tr>
+<td style="padding:20px 0;font-size:13px;">
+${totalQty} empanadas
+</td>
+<td align="right" style="padding:20px 0;font-size:25px;font-weight:bold;">
+$${total}
+</td>
+</tr>
+</table>
+
+<div style="border-top:2px solid #111111;padding-top:20px;">
+
+<p style="font-weight:bold;font-size:12px;letter-spacing:2px;">
+ORDER DETAILS
+</p>
+
+<p style="font-size:14px;line-height:1.8;">
+<strong>Method:</strong> ${method}<br>
+<strong>Requested date:</strong> ${escapeHtml(p.date || 'To be arranged')}<br>
+${p.method === 'delivery' ? `<strong>Address:</strong> ${escapeHtml(p.address)}<br>` : ''}
+<strong>Status:</strong> Pending confirmation<br>
+<strong>Payment:</strong> Pending
+</p>
+
+</div>
+
+<div style="background-color:#f3f3f0;padding:18px;margin-top:22px;">
+<p style="font-size:13px;line-height:1.7;margin:0;">
+We'll contact you to confirm availability,
+pickup or delivery arrangements, and payment details.
+No upfront payment is required.
+</p>
+</div>
+
+</td>
+</tr>
+
+<tr>
+<td align="center" bgcolor="#111111" style="background-color:#111111;color:#ffffff;padding:28px 15px;">
+
+<p style="font-size:10px;font-weight:bold;letter-spacing:2px;margin:0 0 16px;">
+FROZEN &amp; READY TO BAKE
+</p>
+
+<p style="font-family:Georgia,serif;font-size:26px;margin:0;line-height:1.3;">
+Stock your freezer.<br>
+<strong><em>Bake whenever.</em></strong>
+</p>
+
+</td>
+</tr>
+
+<tr>
+<td align="center" style="padding:30px 20px;">
+
+<p style="font-size:12px;line-height:1.8;">
+Handmade in small batches.<br>
+Inspired by Buenos Aires. Made in Brooklyn.
+</p>
+
+<p style="font-size:13px;line-height:1.8;">
+<a href="https://www.instagram.com/santelmofoods/" style="color:#111111;font-weight:bold;">@santelmofoods</a><br>
+<a href="mailto:${escapeHtml(ORDER_EMAIL)}" style="color:#111111;">${escapeHtml(ORDER_EMAIL)}</a><br>
+(347) 603-2838
+</p>
+
+<p>
+<a href="https://santelmofoods.shop" style="color:#111111;font-size:12px;">santelmofoods.shop</a>
+</p>
+
+<div style="border-top:1px solid #111111;margin:25px auto 0;padding-top:20px;font-size:11px;letter-spacing:2px;">
+BUENOS AIRES — NEW YORK
+</div>
+
+</td>
+</tr>
+
+</table>
+
+</td>
+</tr>
+</table>
+
+</body>
+</html>
 `;
 
       const emails = [
@@ -256,9 +443,10 @@ BUENOS AIRES — NEW YORK
         emails.push(
           sendEmail(
             customerEmail,
-            `Order received ${number} — San Telmo Foods`,
+            `San Telmo Foods — Order ${number}`,
             customerMessage,
-            'Customer'
+            'Customer',
+            customerHtml
           )
         );
       }
