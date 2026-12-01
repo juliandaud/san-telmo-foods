@@ -233,7 +233,7 @@ Stock your freezer. Bake whenever.
 SAN TELMO FOODS
 
 Instagram: @santelmofoods
-Email: santelmofoods@gmail.com
+Email: ${ORDER_EMAIL}
 Phone: (347) 603-2838
 
 https://santelmofoods.shop
