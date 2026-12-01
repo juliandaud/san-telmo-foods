@@ -13,6 +13,8 @@ export const handler = async (event) => {
     return reply(405, { error: 'Method not allowed' });
   }
 
+  let stage = 'Validation';
+
   try {
     if ((event.body || '').length > 10000) {
       return reply(400, { error: 'Request too large' });
@@ -45,6 +47,8 @@ export const handler = async (event) => {
       });
     }
 
+    stage = 'Environment variables';
+
     const {
       SUPABASE_URL,
       SUPABASE_SERVICE_ROLE_KEY,
@@ -55,6 +59,7 @@ export const handler = async (event) => {
 
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
       console.error('Missing Supabase environment variables');
+
       return reply(503, {
         error: 'Ordering is not configured yet.'
       });
@@ -63,10 +68,47 @@ export const handler = async (event) => {
     const url = SUPABASE_URL.trim().replace(/\/+$/, '');
     const key = SUPABASE_SERVICE_ROLE_KEY.trim();
 
+    stage = 'URL validation';
+
+    const parsedURL = new URL(url);
+
+    if (
+      parsedURL.protocol !== 'https:' ||
+      !parsedURL.hostname.endsWith('.supabase.co') ||
+      parsedURL.username ||
+      parsedURL.password ||
+      parsedURL.search ||
+      parsedURL.hash ||
+      parsedURL.pathname !== '/'
+    ) {
+      console.error('Invalid Supabase URL configuration');
+      return reply(503, {
+        error: 'Ordering configuration error.'
+      });
+    }
+
+    console.log('Supabase URL validated');
+
+    stage = 'API key validation';
+
+    if (!key.startsWith('sb_secret_')) {
+      console.error('Unexpected Supabase key format');
+
+      return reply(503, {
+        error: 'Ordering configuration error.'
+      });
+    }
+
+    console.log('Supabase secret key format validated');
+
     const headers = {
       'Content-Type': 'application/json',
       apikey: key
     };
+
+    stage = 'Supabase fetch';
+
+    console.log('Connecting to Supabase');
 
     const r = await fetch(
       `${url}/rest/v1/rpc/create_order`,
@@ -87,15 +129,39 @@ export const handler = async (event) => {
       }
     );
 
+    console.log('Supabase response status:', r.status);
+
     if (!r.ok) {
-      console.error('Order database error', r.status);
+      const dbError = await r.json().catch(() => ({}));
+
+      console.error(
+        'Order database error',
+        r.status,
+        /^[A-Z0-9]{5,10}$/.test(dbError?.code || '')
+          ? dbError.code
+          : 'Unknown database error'
+      );
+
       return reply(503, {
         error: 'Could not save your order. Please retry.'
       });
     }
 
+    stage = 'Order confirmation';
+
     const data = await r.json();
+
+    if (!data || !data.id) {
+      console.error('Missing order ID in database response');
+
+      return reply(503, {
+        error: 'Could not confirm your order. Please retry.'
+      });
+    }
+
     const number = 'ST-' + String(data.id).padStart(4, '0');
+
+    console.log('Order saved successfully:', number);
 
     if (RESEND_API_KEY && ORDER_EMAIL && FROM_EMAIL && data.created) {
       try {
@@ -135,6 +201,7 @@ export const handler = async (event) => {
         if (!email.ok) {
           console.error('Notification failed', email.status);
         }
+
       } catch {
         console.error('Notification failed');
       }
@@ -143,10 +210,22 @@ export const handler = async (event) => {
     return reply(200, { number });
 
   } catch (e) {
+    const safeMessages = [
+      'fetch failed',
+      'Invalid URL',
+      'Failed to parse URL'
+    ];
+
+    const message = safeMessages.find(
+      m => String(e.message || '').startsWith(m)
+    ) || 'Unexpected error';
+
     console.error(
       'Order error',
-      e.name,
-      e.cause?.code || 'No cause code'
+      'Stage:', stage,
+      'Type:', e.name,
+      'Message:', message,
+      'Cause:', e.cause?.code || e.code || 'No cause code'
     );
 
     return reply(503, {
