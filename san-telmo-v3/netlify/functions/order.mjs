@@ -30,7 +30,9 @@ export const handler = async (event) => {
 
   try {
     if ((event.body || '').length > 10000) {
-      return reply(400, { error: 'Request too large' });
+      return reply(400, {
+        error: 'Request too large'
+      });
     }
 
     const p = JSON.parse(event.body || '{}');
@@ -101,6 +103,7 @@ export const handler = async (event) => {
 
     if (!r.ok) {
       console.error('Database error:', r.status);
+
       return reply(503, {
         error: 'Could not save your order. Please retry.'
       });
@@ -115,7 +118,9 @@ export const handler = async (event) => {
     }
 
     const number = 'ST-' + String(data.id).padStart(4, '0');
+
     const totalQty = q.reduce((a, b) => a + b, 0);
+
     const total = (totalQty * 3.5).toFixed(2);
 
     const orderDetails = flavors
@@ -139,6 +144,7 @@ export const handler = async (event) => {
       FROM_EMAIL &&
       data.created
     ) {
+
       const sendEmail = async (to, subject, text, label, html) => {
         try {
           const response = await fetch(
@@ -163,14 +169,22 @@ export const handler = async (event) => {
           if (response.ok) {
             console.log(label, 'email sent:', number);
           } else {
-            console.error(label, 'email failed:', response.status);
+            console.error(
+              label,
+              'email failed:',
+              response.status
+            );
           }
+
         } catch {
           console.error(label, 'email request failed');
         }
       };
 
-      // EMAIL TO SAN TELMO FOODS
+      const dashboardUrl =
+        'https://supabase.com/dashboard/project/lphamdhyulsgzedbeqae/editor';
+
+      // OWNER EMAIL — PLAIN TEXT
 
       const ownerMessage = `
 SAN TELMO FOODS
@@ -202,7 +216,7 @@ Status: Pending confirmation
 Payment: Pending
 
 Manage orders:
-https://supabase.com/dashboard/project/lphamdhyulsgzedbeqae/editor
+${dashboardUrl}
 `;
 
       // CUSTOMER EMAIL — PLAIN TEXT
@@ -241,7 +255,7 @@ https://santelmofoods.shop
 BUENOS AIRES — NEW YORK
 `;
 
-      // CUSTOMER EMAIL — HTML DESIGN
+      // SHARED ORDER TABLE
 
       const orderRows = flavors
         .map((flavor, i) => q[i] > 0 ? `
@@ -249,9 +263,11 @@ BUENOS AIRES — NEW YORK
             <td style="padding:14px 0;border-bottom:1px solid #ddd;">
               ${escapeHtml(flavor)}
             </td>
+
             <td align="center" style="padding:14px 8px;border-bottom:1px solid #ddd;">
               ${q[i]}
             </td>
+
             <td align="right" style="padding:14px 0;border-bottom:1px solid #ddd;">
               $${(q[i] * 3.5).toFixed(2)}
             </td>
@@ -259,9 +275,12 @@ BUENOS AIRES — NEW YORK
         ` : '')
         .join('');
 
-      const customerHtml = `
+      // SHARED HTML EMAIL DESIGN
+
+      const buildEmail = (isOwner = false) => `
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -271,10 +290,13 @@ BUENOS AIRES — NEW YORK
 <body style="margin:0;padding:0;background-color:#eeeeec;color:#111111;font-family:Arial,Helvetica,sans-serif;">
 
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+
 <tr>
 <td align="center" style="padding:24px 12px;">
 
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background:#ffffff;">
+
+<!-- LOGO -->
 
 <tr>
 <td align="center" style="padding:35px 25px 20px;background-color:#ffffff;">
@@ -293,18 +315,37 @@ HOLIDAY BATCH 2026
 </td>
 </tr>
 
+<!-- HEADER -->
+
 <tr>
 <td align="center" bgcolor="#111111" style="background-color:#111111;color:#ffffff;padding:13px;font-size:13px;font-weight:bold;letter-spacing:3px;">
-ORDER RECEIVED
+
+${isOwner ? 'NEW CUSTOMER ORDER' : 'ORDER RECEIVED'}
+
 </td>
 </tr>
+
+<!-- MAIN CONTENT -->
 
 <tr>
 <td style="padding:32px 28px;">
 
 <h1 style="font-family:Georgia,serif;font-size:36px;font-weight:normal;line-height:1.15;margin:0 0 20px;text-align:center;">
-Thank you<br>for your order.
+
+${isOwner
+  ? 'New order<br>received.'
+  : 'Thank you<br>for your order.'
+}
+
 </h1>
+
+${isOwner ? `
+
+<p style="font-size:15px;line-height:1.7;text-align:center;">
+A new order has been placed through your online shop.
+</p>
+
+` : `
 
 <p style="font-size:15px;line-height:1.7;">
 Hi ${escapeHtml(p.name)},
@@ -316,40 +357,112 @@ We've received your order and will be in touch shortly
 to confirm the details.
 </p>
 
+`}
+
+<!-- ORDER NUMBER -->
+
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:28px;border-top:2px solid #111111;border-bottom:1px solid #111111;">
+
 <tr>
+
 <td style="padding:14px 0;font-weight:bold;font-size:12px;letter-spacing:1px;">
 ORDER NUMBER
 </td>
+
 <td align="right" style="font-size:16px;font-weight:bold;">
 ${escapeHtml(number)}
 </td>
+
 </tr>
+
 </table>
 
-<table width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;margin-top:20px;">
+<!-- CUSTOMER DETAILS — OWNER ONLY -->
+
+${isOwner ? `
+
+<div style="background-color:#f3f3f0;padding:20px;margin-top:24px;">
+
+<p style="font-size:12px;font-weight:bold;letter-spacing:2px;margin:0 0 15px;">
+CUSTOMER DETAILS
+</p>
+
+<p style="font-size:16px;font-weight:bold;margin:0 0 12px;">
+${escapeHtml(p.name)}
+</p>
+
+<p style="font-size:14px;line-height:1.8;margin:0;overflow-wrap:anywhere;">
+
+<strong>Phone:</strong>
+${escapeHtml(p.phone)}
+<br>
+
+<strong>Email:</strong>
+${escapeHtml(p.email || 'Not provided')}
+
+</p>
+
+</div>
+
+` : ''}
+
+<!-- ORDER ITEMS -->
+
+<table width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;margin-top:26px;">
+
 <thead>
+
 <tr style="font-size:10px;letter-spacing:1px;">
-<th align="left" style="padding-bottom:12px;">FLAVOR</th>
-<th align="center" style="padding-bottom:12px;">QTY</th>
-<th align="right" style="padding-bottom:12px;">PRICE</th>
+
+<th align="left" style="padding-bottom:12px;">
+FLAVOR
+</th>
+
+<th align="center" style="padding-bottom:12px;">
+QTY
+</th>
+
+<th align="right" style="padding-bottom:12px;">
+PRICE
+</th>
+
 </tr>
+
 </thead>
+
 <tbody>
+
 ${orderRows}
+
 </tbody>
+
 </table>
+
+<!-- SUBTOTAL -->
 
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+
 <tr>
+
 <td style="padding:20px 0;font-size:13px;">
+
 ${totalQty} empanadas
+<br>
+<span style="font-size:11px;color:#666666;">
+SUBTOTAL
+</span>
+
 </td>
-<td align="right" style="padding:20px 0;font-size:25px;font-weight:bold;">
+
+<td align="right" style="padding:20px 0;font-size:28px;font-weight:bold;">
 $${total}
 </td>
+
 </tr>
+
 </table>
+
+<!-- FULFILLMENT -->
 
 <div style="border-top:2px solid #111111;padding-top:20px;">
 
@@ -357,62 +470,159 @@ $${total}
 ORDER DETAILS
 </p>
 
-<p style="font-size:14px;line-height:1.8;">
-<strong>Method:</strong> ${method}<br>
-<strong>Requested date:</strong> ${escapeHtml(p.date || 'To be arranged')}<br>
-${p.method === 'delivery' ? `<strong>Address:</strong> ${escapeHtml(p.address)}<br>` : ''}
-<strong>Status:</strong> Pending confirmation<br>
+<p style="font-size:14px;line-height:1.8;overflow-wrap:anywhere;">
+
+<strong>Method:</strong> ${method}
+<br>
+
+<strong>Requested date:</strong>
+${escapeHtml(p.date || 'To be arranged')}
+<br>
+
+${p.method === 'delivery' ? `
+<strong>Address:</strong> ${escapeHtml(p.address)}
+<br>
+` : ''}
+
+<strong>Status:</strong> Pending confirmation
+<br>
+
 <strong>Payment:</strong> Pending
+
 </p>
 
 </div>
 
+<!-- CUSTOMER NOTES — OWNER ONLY -->
+
+${isOwner ? `
+
+<div style="border-top:1px solid #dddddd;padding-top:15px;margin-top:20px;">
+
+<p style="font-weight:bold;font-size:12px;letter-spacing:2px;">
+CUSTOMER NOTES
+</p>
+
+<p style="font-size:14px;line-height:1.7;overflow-wrap:anywhere;">
+${escapeHtml(p.notes || 'None').replace(/\r?\n/g, '<br>')}
+</p>
+
+</div>
+
+` : ''}
+
+<!-- NEXT STEPS -->
+
 <div style="background-color:#f3f3f0;padding:18px;margin-top:22px;">
+
 <p style="font-size:13px;line-height:1.7;margin:0;">
+
+${isOwner ? `
+Please contact the customer to confirm availability,
+pickup or delivery arrangements, and payment details.
+` : `
 We'll contact you to confirm availability,
 pickup or delivery arrangements, and payment details.
 No upfront payment is required.
+`}
+
 </p>
+
 </div>
+
+<!-- ADMIN BUTTON — OWNER ONLY -->
+
+${isOwner ? `
+
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px;">
+
+<tr>
+<td align="center" bgcolor="#111111" style="background-color:#111111;padding:16px;">
+
+<a href="${dashboardUrl}"
+style="display:block;color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;letter-spacing:2px;">
+
+MANAGE ORDERS
+
+</a>
 
 </td>
 </tr>
+
+</table>
+
+` : ''}
+
+</td>
+</tr>
+
+<!-- BRAND BANNER -->
 
 <tr>
 <td align="center" bgcolor="#111111" style="background-color:#111111;color:#ffffff;padding:28px 15px;">
 
 <p style="font-size:10px;font-weight:bold;letter-spacing:2px;margin:0 0 16px;">
+
 FROZEN &amp; READY TO BAKE
+
 </p>
 
 <p style="font-family:Georgia,serif;font-size:26px;margin:0;line-height:1.3;">
+
 Stock your freezer.<br>
+
 <strong><em>Bake whenever.</em></strong>
+
 </p>
 
 </td>
 </tr>
 
+<!-- FOOTER -->
+
 <tr>
 <td align="center" style="padding:30px 20px;">
 
 <p style="font-size:12px;line-height:1.8;">
+
 Handmade in small batches.<br>
 Inspired by Buenos Aires. Made in Brooklyn.
+
 </p>
 
 <p style="font-size:13px;line-height:1.8;">
-<a href="https://www.instagram.com/santelmofoods/" style="color:#111111;font-weight:bold;">@santelmofoods</a><br>
-<a href="mailto:${escapeHtml(ORDER_EMAIL)}" style="color:#111111;">${escapeHtml(ORDER_EMAIL)}</a><br>
+
+<a href="https://www.instagram.com/santelmofoods/"
+style="color:#111111;font-weight:bold;">
+@santelmofoods
+</a>
+
+<br>
+
+<a href="mailto:${escapeHtml(ORDER_EMAIL)}"
+style="color:#111111;">
+${escapeHtml(ORDER_EMAIL)}
+</a>
+
+<br>
+
 (347) 603-2838
+
 </p>
 
 <p>
-<a href="https://santelmofoods.shop" style="color:#111111;font-size:12px;">santelmofoods.shop</a>
+
+<a href="https://santelmofoods.shop"
+style="color:#111111;font-size:12px;">
+santelmofoods.shop
+</a>
+
 </p>
 
 <div style="border-top:1px solid #111111;margin:25px auto 0;padding-top:20px;font-size:11px;letter-spacing:2px;">
+
 BUENOS AIRES — NEW YORK
+
 </div>
 
 </td>
@@ -422,24 +632,36 @@ BUENOS AIRES — NEW YORK
 
 </td>
 </tr>
+
 </table>
 
 </body>
 </html>
 `;
 
+      // GENERATE BOTH HTML EMAILS
+
+      const ownerHtml = buildEmail(true);
+      const customerHtml = buildEmail(false);
+
+      // SEND OWNER EMAIL
+
       const emails = [
         sendEmail(
           ORDER_EMAIL,
           `New order ${number} — $${total}`,
           ownerMessage,
-          'Owner'
+          'Owner',
+          ownerHtml
         )
       ];
+
+      // SEND CUSTOMER EMAIL
 
       const customerEmail = p.email.trim();
 
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+
         emails.push(
           sendEmail(
             customerEmail,
@@ -449,14 +671,17 @@ BUENOS AIRES — NEW YORK
             customerHtml
           )
         );
+
       }
 
       await Promise.allSettled(emails);
+
     }
 
     return reply(200, { number });
 
   } catch (e) {
+
     console.error(
       'Order error',
       e.name,
@@ -466,5 +691,6 @@ BUENOS AIRES — NEW YORK
     return reply(503, {
       error: 'Could not submit your order. Please retry.'
     });
+
   }
 };
