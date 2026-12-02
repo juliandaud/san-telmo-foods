@@ -1,4 +1,5 @@
 
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -105,6 +106,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .field input,.field select,.field textarea{font-family:var(--body);transition:border-color .2s,background .2s;border-color:#bbb}
 .field input:focus,.field select:focus,.field textarea:focus{background:#faf9f7;border-color:#111}
 .catering{background:var(--soft);padding:24px 20px!important;border-top:1px solid #222!important;border-radius:3px}
+
 .catering h2{
   font:600 clamp(34px,7vw,52px)/1.04 var(--display);
   letter-spacing:-.045em;
@@ -115,8 +117,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   font-weight:500;
   font-style:italic;
 }
+
 .catering p{font-size:15px}
 #confirm button,#confirm .button{margin-top:12px}
+#captcha{margin:16px 0 8px;display:flex;justify-content:center}
 footer a{text-underline-offset:4px;transition:color .2s}
 #minimum[data-ready="true"]{color:#222;font-weight:700}
 #minimum[data-ready="true"]::before{content:'✓ ';}
@@ -256,7 +260,9 @@ No upfront payment required. We will contact you to confirm availability, pickup
 Your order is a request until confirmed by San Telmo Foods.
 </p>
 
-<button id="send">Place order</button>
+<div id="captcha"></div>
+
+<button id="send" disabled>Place order</button>
 
 <p id="error" role="alert"></p>
 
@@ -278,21 +284,22 @@ Thank you! We'll contact you to confirm your order and coordinate pickup or deli
 
 <section class="catering">
 
-  <h2>Baked empanadas.<br><em>Special orders.</em></h2>
+<h2>Baked empanadas.<br><em>Special orders.</em></h2>
 
-  <p>
-    Our homemade Argentine empanadas are also available freshly baked by special order, ready to serve at birthdays, private parties, catering events and other special occasions.
-  </p>
+<p>
+Our homemade Argentine empanadas are also available freshly baked by special order, ready to serve at birthdays, private parties, catering events and other special occasions.
+</p>
 
-  <p><strong>Special pricing for large orders.</strong></p>
+<p><strong>Special pricing for large orders.</strong></p>
 
-  <p>Contact us for availability and a custom quote.</p>
+<p>Contact us for availability and a custom quote.</p>
 
-  <a class="button outline" href="https://ig.me/m/santelmofoods" target="_blank" rel="noopener">
-    REQUEST A QUOTE
-  </a>
+<a class="button outline" href="https://ig.me/m/santelmofoods" target="_blank" rel="noopener">
+REQUEST A QUOTE
+</a>
 
 </section>
+
 <footer>
 
 <a href="https://www.instagram.com/santelmofoods/">
@@ -324,6 +331,71 @@ const $ = id => document.getElementById(id);
 const money = n => '$' + (n / 100).toFixed(2);
 
 let payload, key;
+let captchaWidget = null;
+let captchaToken = '';
+
+function clearCaptcha() {
+
+  captchaToken = '';
+  $('send').disabled = true;
+
+  if (captchaWidget !== null && window.turnstile) {
+    window.turnstile.remove(captchaWidget);
+    captchaWidget = null;
+  }
+
+}
+
+function renderCaptcha() {
+
+  if (
+    $('confirm').hidden ||
+    !window.turnstile ||
+    captchaWidget !== null
+  ) return;
+
+  captchaWidget = window.turnstile.render('#captcha', {
+
+    sitekey: '0x4AAAAAAGc5RX1Uvc56Neyk',
+
+    theme: 'light',
+
+    size: 'flexible',
+
+    appearance: 'always',
+
+    callback: token => {
+
+      captchaToken = token;
+
+      $('send').disabled = false;
+
+      $('error').textContent = '';
+
+    },
+
+    'expired-callback': () => {
+
+      captchaToken = '';
+
+      $('send').disabled = true;
+
+    },
+
+    'error-callback': () => {
+
+      captchaToken = '';
+
+      $('send').disabled = true;
+
+      $('error').textContent =
+        'Security verification unavailable. Please try again or reload the page.';
+
+    }
+
+  });
+
+}
 
 flavors.forEach((f, i) => {
 
@@ -501,11 +573,17 @@ $('order').onsubmit = e => {
 
   $('confirm').hidden = false;
 
+  clearCaptcha();
+
+  renderCaptcha();
+
   $('confirm').scrollIntoView();
 
 };
 
 $('edit').onclick = () => {
+
+  clearCaptcha();
 
   $('confirm').hidden = true;
 
@@ -516,6 +594,15 @@ $('edit').onclick = () => {
 };
 
 $('send').onclick = async () => {
+
+  if (!captchaToken) {
+
+    $('error').textContent =
+      'Please complete the security verification.';
+
+    return;
+
+  }
 
   $('send').disabled = true;
 
@@ -534,8 +621,13 @@ $('send').onclick = async () => {
       },
 
       body: JSON.stringify({
+
         ...payload,
-        key
+
+        key,
+
+        turnstileToken: captchaToken
+
       })
 
     });
@@ -552,6 +644,8 @@ $('send').onclick = async () => {
 
     $('number').textContent = result.number;
 
+    clearCaptcha();
+
     $('confirm').hidden = true;
 
     $('success').hidden = false;
@@ -564,9 +658,17 @@ $('send').onclick = async () => {
       ? 'Preview only: publish and configure the order service before accepting orders.'
       : (e.message || 'Unable to send. Please try again.');
 
-    $('send').disabled = false;
+    captchaToken = '';
+
+    $('send').disabled = true;
 
     $('edit').disabled = false;
+
+    if (captchaWidget !== null && window.turnstile) {
+
+      window.turnstile.reset(captchaWidget);
+
+    }
 
   }
 
@@ -578,5 +680,14 @@ update();
 
 </script>
 
+<script
+  src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+  async
+  defer
+  onload="renderCaptcha()"
+  onerror="document.getElementById('error').textContent='Security verification could not load. Please reload the page.'">
+</script>
+
 </body>
 </html>
+
