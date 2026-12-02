@@ -105,7 +105,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .field input,.field select,.field textarea{font-family:var(--body);transition:border-color .2s,background .2s;border-color:#bbb}
 .field input:focus,.field select:focus,.field textarea:focus{background:#faf9f7;border-color:#111}
 .catering{background:var(--soft);padding:24px 20px!important;border-top:1px solid #222!important;border-radius:3px}
-.catering h2{font-size:23px;letter-spacing:.025em}
+.catering h2{
+  font:600 clamp(34px,7vw,52px)/1.04 var(--display);
+  letter-spacing:-.045em;
+  margin:24px 0 12px;
+}
+
+.catering h2 em{
+  font-weight:500;
+  font-style:italic;
+}
 .catering p{font-size:15px}
 #confirm button,#confirm .button{margin-top:12px}
 footer a{text-underline-offset:4px;transition:color .2s}
@@ -269,7 +278,7 @@ Thank you! We'll contact you to confirm your order and coordinate pickup or deli
 
 <section class="catering">
 
-  <h2>BAKED EMPANADAS – SPECIAL ORDERS</h2>
+  <h2>Baked empanadas.<br><em>Special orders.</em></h2>
 
   <p>
     Our homemade Argentine empanadas are also available freshly baked by special order, ready to serve at birthdays, private parties, catering events and other special occasions.
